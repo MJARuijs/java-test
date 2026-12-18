@@ -13,8 +13,7 @@ local is_visible = false
 local most_recent_window = -1
 
 local M = {}
-
-local root_nodes = {}
+local pattern = "dots"
 
 M.refreshCallback = function() end
 
@@ -54,6 +53,28 @@ local layout = Layout(
 		Layout.Box(horizontal_split, { size = "70%" }),
 	})
 )
+
+local function openFile(fileName)
+	local files = vim.fs.find(function(name, path)
+		return name:match(fileName .. ".java") and path:match("src/test/*/")
+	end, { limit = 1, type = "file" })
+
+	local file = files[1]
+
+	local bufFound = false
+	for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+		if vim.api.nvim_buf_get_name(buf):trim():endsWith(file) then
+			vim.api.nvim_set_current_win(most_recent_window)
+			vim.api.nvim_set_current_buf(buf)
+			bufFound = true
+		end
+	end
+
+	if not bufFound then
+		vim.api.nvim_set_current_win(most_recent_window)
+		vim.cmd("e " .. file)
+	end
+end
 
 local function setKeyMaps()
 	vertical_split:map("n", { "<enter>", "l" }, function()
@@ -131,50 +152,44 @@ local function setKeyMaps()
 			return
 		end
 
-		local node = tree:get_node(2)
+		local node = tree:get_node()
 		if node == nil then
 			vim.notify("Node is nil..")
 			return
 		end
 
 		if node.resultLine.type == LineType.Package then
-			local files = vim.fs.find(function(name, path)
-				return name:match(node.resultLine.text .. ".java") and path:match("src/test/*/")
-			end, { limit = 1, type = "file" })
+			openFile(node.resultLine.text)
 
-			for _, file in ipairs(files) do
-				vim.notify("Opening file: " .. file)
+			for lineIndex, line in ipairs(vim.api.nvim_buf_get_lines(vim.api.nvim_get_current_buf(), 1, -1, false)) do
+				local index = line:find("class " .. node.resultLine.text)
+				if index ~= nil then
+					vim.api.nvim_win_set_cursor(vim.api.nvim_get_current_win(), { lineIndex + 1, index + #"class" })
+				end
+			end
+		else
+			-- local parentNode = findParentNode(node.resultLine.text)
+			local parentNode = tree:get_node(node._parent_id)
+			openFile(parentNode.resultLine.text)
 
-				vim.api.nvim_set_current_win(most_recent_window)
-				-- vim.api.nvim_list_wins
-				vim.cmd("e " .. file)
+			for lineIndex, line in ipairs(vim.api.nvim_buf_get_lines(vim.api.nvim_get_current_buf(), 1, -1, false)) do
+				local index = line:find("void " .. node.resultLine.text .. "%(")
+				if index ~= nil then
+					vim.api.nvim_win_set_cursor(vim.api.nvim_get_current_win(), { lineIndex + 1, index + #"void" })
+				end
 			end
 		end
 	end)
 
-	local most_recent_window_backup = -1
-
-	-- vim.api.nvim_create_autocmd("WinLeave", {
-	-- 	callback = function()
-	-- 		most_recent_window_backup = most_recent_window
-	-- 		most_recent_window = vim.api.nvim_get_current_win()
-	-- 		-- local buf = vim.api.nvim_win_get_buf(most_recent_window)
-	-- 		-- local name = vim.api.nvim_buf_get_name(buf)
-	-- 		-- vim.notify("Most recent window: " .. most_recent_window .. ": " .. name)
-	-- 	end,
-	-- })
-	--
-	-- vim.api.nvim_create_autocmd("WinEnter", {
-	-- 	callback = function()
-	-- 		local currentWindow = vim.api.nvim_get_current_win()
-	-- 		if currentWindow == horizontal_split.winid then
-	-- 			most_recent_window = most_recent_window_backup
-	-- 		end
-	-- 		-- local buf = vim.api.nvim_win_get_buf(most_recent_window)
-	-- 		-- local name = vim.api.nvim_buf_get_name(buf)
-	-- 		-- vim.notify("Most recent window: " .. most_recent_window .. ": " .. name)
-	-- 	end,
-	-- })
+	vim.api.nvim_create_autocmd("WinLeave", {
+		callback = function()
+			local buf = vim.api.nvim_get_current_buf()
+			local name = vim.api.nvim_buf_get_name(buf)
+			if name:trim():match("%.[a-z][a-z]?[a-z]?[a-z]?[a-z]?$") then
+				most_recent_window = vim.api.nvim_get_current_win()
+			end
+		end,
+	})
 
 	local previousLine = 1
 
@@ -198,18 +213,11 @@ local function setKeyMaps()
 
 		if node.resultLine.message ~= nil then
 			vim.api.nvim_buf_set_lines(horizontal_split.bufnr, 0, vim.api.nvim_buf_line_count(horizontal_split.bufnr), false, {})
-			vim.api.nvim_buf_set_lines(horizontal_split.bufnr, 0, 0, false, node.resultLine.message:split("\n"))
+			vim.api.nvim_buf_set_lines(horizontal_split.bufnr, 0, 0, false, node.resultLine.message:split("\t"))
 		else
 			vim.api.nvim_buf_set_lines(horizontal_split.bufnr, 0, vim.api.nvim_buf_line_count(horizontal_split.bufnr), false, {})
 		end
 	end)
-end
-
----@param resultLine ResultLine
-local function createNode(resultLine)
-	return Tree.Node({
-		resultLine = resultLine,
-	})
 end
 
 M.render = function()
@@ -263,10 +271,6 @@ M.init = function()
 			local resultLine = node.resultLine
 			local line = Line()
 
-			if resultLine == nil then
-				vim.notify("Got nil resultLine for node " .. node._id, vim.log.levels.ERROR)
-				return
-			end
 			line:append(resultLine.type.indentation)
 
 			if resultLine.testStatus ~= nil then
@@ -275,8 +279,6 @@ M.init = function()
 			end
 
 			line:append(resultLine.text)
-
-			-- node._id = resultLine.text
 
 			return line
 		end,
@@ -285,28 +287,14 @@ M.init = function()
 	setKeyMaps()
 end
 
-local function clear()
-	tree = Tree({
-		bufnr = vertical_split.bufnr,
+M.clear = function()
+	if tree == nil then
+		return
+	end
 
-		prepare_node = function(node)
-			local resultLine = node.resultLine
-			local line = Line()
-
-			line:append(resultLine.type.indentation)
-
-			if resultLine.testStatus ~= nil then
-				line:append(resultLine.type == LineType.Package and node:is_expanded() and " " or resultLine.type == LineType.Package and " " or "")
-				line:append(resultLine.testStatus.icon, resultLine.testStatus ~= nil and resultLine.testStatus.highlight or "")
-			end
-
-			line:append(resultLine.text)
-
-			-- node._id = resultLine.text
-
-			return line
-		end,
-	})
+	for _, node in ipairs(tree:get_nodes()) do
+		tree:remove_node(node._id)
+	end
 end
 
 local findNode = function(id)
@@ -314,31 +302,23 @@ local findNode = function(id)
 		return
 	end
 
-	vim.notify("Finding node. Tree size: " .. #tree:get_nodes())
 	for _, node in ipairs(tree:get_nodes()) do
 		if node.resultLine.text == id then
-			vim.notify("Found node " .. node.resultLine.text .. " " .. node._id)
 			return node
 		end
 	end
 	return nil
 end
 
--- local loaded_content = {}
-
--- local function checkIfNodeIsLoaded(id)
--- 	for _, v in ipairs(loaded_content) do
--- 		if v == id then
--- 			return true
--- 		end
--- 	end
--- 	return false
--- end
+---@param resultLine ResultLine
+local function createNode(resultLine)
+	return Tree.Node({
+		resultLine = resultLine,
+	})
+end
 
 ---@param content ResultLine[]
 M.setContent = function(content)
-	vim.notify("Setting content: " .. #content)
-
 	if tree == nil then
 		return
 	end
@@ -349,43 +329,17 @@ M.setContent = function(content)
 
 		-- If the tree root-nodes were already created using prepareRun()
 		if node ~= nil then
-			-- for _, v in ipairs(tree.nodes.root_ids) do
-			-- node = tree:get_node(v)
-			-- if node._id == line.text then
-			-- node._id = line.text
 			node.resultLine = line
-			-- spinner.stop("dots_" .. line.text)
 			packageNodeId = node._id
-			-- table.insert(loaded_content, node._id)
-			-- end
-			-- end
+			spinner.stop(pattern .. "_" .. line.text)
 		else
 			node = createNode(line)
-			vim.notify("Creating new node: " .. line.text)
 			if line.type == LineType.Package then
-				-- node._id = line.text
-				-- root_nodes[line.text] = node._id
 				tree:add_node(node)
 				packageNodeId = node._id
-
-				-- local a1 = Tree.Node({ resultLine = ResultLine.new(LineType.TestCase, "a1", TestStatus.Passed, "", "") })
-				-- local a1 = Tree.Node({ text = "a1" })
-				-- tree:add_node(a1, packageNodeId)
-				-- table.insert(loaded_content, node._id)
 			else
-				-- local parentNodeId = root_nodes[packageNodeId]
-
 				tree:add_node(node, packageNodeId)
-				-- for _, v in ipairs(tree.nodes.root_ids) do
-				-- 	local parentNode = tree:get_node(v)
-				-- 	if parentNode.resultLine.text == packageNodeId then
-				-- 		-- node._id = line.text
-				-- 		tree:add_node(node, v)
-				-- 		-- table.insert(loaded_content, packageNodeId .. "_" .. node._id)
-				-- 	end
-				-- end
 			end
-			-- vim.notify("Created node (" .. node.resultLine.text .. ") with message " .. node.resultLine.message)
 		end
 	end
 
@@ -404,9 +358,7 @@ end
 
 ---@param testFiles TestFile[]
 M.prepareRun = function(testFiles)
-	-- loaded_content = {}
-	-- vim.notify("Preparing run")
-	clear()
+	M.clear()
 
 	if tree == nil then
 		return
@@ -415,30 +367,20 @@ M.prepareRun = function(testFiles)
 	local pattern = "dots"
 	for i, testClass in ipairs(testFiles) do
 		local packageNode = createNode(ResultLine.new(LineType.Package, testClass.fileName, nil, testClass.displayName))
-		-- packageNode._id = testClass.fileName:removeSuffix(".java")
-		local packageNodeId = testClass.fileName:removeSuffix(".java")
-
-		-- root_nodes[testClass.fileName] = packageNode._id
-		-- table.insert(root_nodes, testClass.fileName, packageNode._id)
-		-- vim.notify("Creating package node: " .. packageNode._id)
 		tree:add_node(packageNode)
-		-- local a1 = Tree.Node({ resultLine = ResultLine.new(LineType.TestCase, "a1", TestStatus.Passed, "", "") })
+		spinner.config(pattern .. "_" .. testClass.fileName, {
+			kind = "extmark",
+			bufnr = vertical_split.bufnr,
+			row = i - 1,
+			col = 0,
+			virt_text_pos = "right_align",
+			virt_text_win_col = nil,
+			fmt = function(event)
+				return event.text .. " "
+			end,
+		})
 
-		-- tree:add_node(a1, packageNode._id)
-
-		-- vim.notify("Adding spinner for " .. testClass.fileName .. " at " .. i - 1)
-		-- require("spinner").config(pattern .. "_" .. testClass.fileName, {
-		-- 	kind = "extmark",
-		-- 	bufnr = vertical_split.bufnr,
-		-- 	row = i - 1,
-		-- 	col = 0,
-		-- 	virt_text_pos = "right_align",
-		-- 	virt_text_win_col = nil,
-		-- 	fmt = function(event)
-		-- 		return event.text .. " "
-		-- 	end,
-		-- })
-		-- require("spinner").start(pattern .. "_" .. testClass.fileName)
+		spinner.start(pattern .. "_" .. testClass.fileName)
 	end
 
 	tree:render()
@@ -447,8 +389,7 @@ end
 
 M.showSpinner = function()
 	vim.notify("STARTING TESTS")
-	clear()
-	local pattern = "dots"
+	M.clear()
 
 	spinner.config(pattern, {
 		kind = "extmark",
@@ -464,6 +405,14 @@ M.showSpinner = function()
 	})
 
 	spinner.start(pattern)
+end
+
+M.size = function()
+	if tree == nil then
+		return 0
+	end
+
+	return #tree:get_nodes()
 end
 
 return M

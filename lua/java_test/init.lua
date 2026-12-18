@@ -15,6 +15,7 @@ M.setup = function(user_config)
 
 	nui.init()
 	nui.setRefreshCallback(function()
+		nui.clear()
 		M.load_results()
 	end)
 end
@@ -55,7 +56,9 @@ M.toggle = function()
 		-- local buf = vim.api.nvim_win_get_buf(most_recent_window)
 		-- local name = vim.api.nvim_buf_get_name(buf)
 		-- vim.notify("Most recent window: " .. most_recent_window .. ": " .. name)
-		M.load_results()
+		if nui.size() == 0 then
+			M.load_results()
+		end
 	end
 end
 

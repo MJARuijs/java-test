@@ -33,45 +33,48 @@ local parseTestResult = function(fileContent, className)
 	for _, testCase in ipairs(testCases) do
 		local failure = testCase.failure
 		local error = testCase.error
-		-- if failure == nil and error == nil then
-		table.insert(lines, ResultLine.new(LineType.TestCase, testCase._attr.name, TestStatus.Passed))
-		-- else
-		-- 	local message = {}
-		-- 	if failure ~= nil then
-		-- 		message = testCase.failure
-		-- 	elseif error ~= nil then
-		-- 		message = testCase.error
-		-- 	end
-		--
-		-- 	-- if className == "OrderAggregateResourceTest" then
-		-- 	-- 	vim.notify("EDGE CASE")
-		-- 	--
-		-- 	-- 	local _, secondFileContent = pcall(
-		-- 	-- 		vim.fn.readfile,
-		-- 	-- 		"/home/marc/Documents/inOne/Development/heidi/reporting/target/surefire-reports/nl.inone.reporting.boundary.OrderAggregateResourceTest.txt"
-		-- 	-- 	)
-		-- 	--
-		-- 	-- 	local testMessage = ""
-		-- 	-- 	local startOfMessageFound = false
-		-- 	-- 	for _, l in ipairs(secondFileContent) do
-		-- 	-- 		if startOfMessageFound then
-		-- 	-- 			vim.notify("Line length: " .. l:len() .. ". Line: " .. l)
-		-- 	-- 			if l:len() == 0 then
-		-- 	-- 				break
-		-- 	-- 			end
-		-- 	-- 			testMessage = testMessage .. l .. "\n"
-		-- 	-- 		end
-		-- 	--
-		-- 	-- 		if l:find(testCase._attr.name) ~= nil and l:trim():endsWith("FAILURE!") then
-		-- 	-- 			startOfMessageFound = true
-		-- 	-- 		end
-		-- 	-- 	end
-		-- 	-- 	vim.notify("Setting message: " .. testMessage)
-		-- 	-- 	table.insert(lines, ResultLine.new(LineType.TestCase, testCase._attr.name, TestStatus.Failed, nil, testMessage))
-		-- 	-- else
-		-- 	table.insert(lines, ResultLine.new(LineType.TestCase, testCase._attr.name, TestStatus.Failed, nil))
-		-- 	-- end
-		-- end
+		if failure == nil and error == nil then
+			table.insert(lines, ResultLine.new(LineType.TestCase, testCase._attr.name, TestStatus.Passed))
+		else
+			local message = {}
+			if failure ~= nil then
+				message = testCase.failure
+			elseif error ~= nil then
+				message = testCase.error
+			end
+			--
+			-- 	-- if className == "OrderAggregateResourceTest" then
+			-- 	-- 	vim.notify("EDGE CASE")
+			-- 	--
+			-- 	-- 	local _, secondFileContent = pcall(
+			-- 	-- 		vim.fn.readfile,
+			-- 	-- 		"/home/marc/Documents/inOne/Development/heidi/reporting/target/surefire-reports/nl.inone.reporting.boundary.OrderAggregateResourceTest.txt"
+			-- 	-- 	)
+			-- 	--
+			-- 	-- 	local testMessage = ""
+			-- 	-- 	local startOfMessageFound = false
+			-- 	-- 	for _, l in ipairs(secondFileContent) do
+			-- 	-- 		if startOfMessageFound then
+			-- 	-- 			vim.notify("Line length: " .. l:len() .. ". Line: " .. l)
+			-- 	-- 			if l:len() == 0 then
+			-- 	-- 				break
+			-- 	-- 			end
+			-- 	-- 			testMessage = testMessage .. l .. "\n"
+			-- 	-- 		end
+			-- 	--
+			-- 	-- 		if l:find(testCase._attr.name) ~= nil and l:trim():endsWith("FAILURE!") then
+			-- 	-- 			startOfMessageFound = true
+			-- 	-- 		end
+			-- 	-- 	end
+			-- 	-- 	vim.notify("Setting message: " .. testMessage)
+			-- 	-- 	table.insert(lines, ResultLine.new(LineType.TestCase, testCase._attr.name, TestStatus.Failed, nil, testMessage))
+			-- 	-- else
+			-- for k, v in ipairs(message) do
+			-- 	vim.notify(k .. " " .. v)
+			-- end
+			table.insert(lines, ResultLine.new(LineType.TestCase, testCase._attr.name, TestStatus.Failed, "", message[1]))
+			-- 	-- end
+		end
 	end
 	return lines
 end
@@ -89,7 +92,6 @@ local parseResult = function(basePath, fileContent, filePath)
 	-- vim.notify("className: " .. className)
 	-- vim.notify("filePath: " .. filePath)
 	-- vim.notify("basePath: " .. basePath)
-	vim.notify("Calling parseTestResult for " .. className)
 	return parseTestResult(fileContent, className)
 
 	-- local fileContainsErrors = false
@@ -144,7 +146,6 @@ M.parseResults = function(basePath)
 		if not status then
 			vim.notify("Caught error: " .. fileContent)
 		else
-			vim.notify("Calling parseResult for " .. filePath)
 			local resultLines = parseResult(basePath, fileContent, filePath)
 			for _, resultLine in ipairs(resultLines) do
 				table.insert(lines, resultLine)
@@ -223,5 +224,4 @@ M.prepareResults = function()
 
 	return testFiles
 end
-
 return M
