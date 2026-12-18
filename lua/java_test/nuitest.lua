@@ -14,6 +14,8 @@ local most_recent_window = -1
 
 local M = {}
 
+local root_nodes = {}
+
 M.refreshCallback = function() end
 
 M.setMostRecentWindow = function(win)
@@ -59,7 +61,7 @@ local function setKeyMaps()
 			return
 		end
 
-		local node = tree:get_node(1)
+		local node = tree:get_node()
 
 		if node == nil then
 			vim.notify("Node is nil")
@@ -230,14 +232,6 @@ M.toggle = function()
 	end
 end
 
-M.mount = function()
-	layout:mount()
-end
-
-M.unmount = function()
-	layout:unmount()
-end
-
 M.show = function()
 	layout:show()
 	for _, status in pairs(TestStatus) do
@@ -269,6 +263,10 @@ M.init = function()
 			local resultLine = node.resultLine
 			local line = Line()
 
+			if resultLine == nil then
+				vim.notify("Got nil resultLine for node " .. node._id, vim.log.levels.ERROR)
+				return
+			end
 			line:append(resultLine.type.indentation)
 
 			if resultLine.testStatus ~= nil then
@@ -278,7 +276,7 @@ M.init = function()
 
 			line:append(resultLine.text)
 
-			node._id = resultLine.text
+			-- node._id = resultLine.text
 
 			return line
 		end,
@@ -304,7 +302,7 @@ local function clear()
 
 			line:append(resultLine.text)
 
-			node._id = resultLine.text
+			-- node._id = resultLine.text
 
 			return line
 		end,
@@ -316,8 +314,10 @@ local findNode = function(id)
 		return
 	end
 
+	vim.notify("Finding node. Tree size: " .. #tree:get_nodes())
 	for _, node in ipairs(tree:get_nodes()) do
-		if node._id == id then
+		if node.resultLine.text == id then
+			vim.notify("Found node " .. node.resultLine.text .. " " .. node._id)
 			return node
 		end
 	end
@@ -346,47 +346,58 @@ M.setContent = function(content)
 	local packageNodeId = ""
 	for _, line in ipairs(content) do
 		local node = findNode(line.text)
+
+		-- If the tree root-nodes were already created using prepareRun()
 		if node ~= nil then
-			for _, v in ipairs(tree.nodes.root_ids) do
-				node = tree:get_node(v)
-				if node._id == line.text then
-					-- node._id = line.text
-					node.resultLine = line
-					-- spinner.stop("dots_" .. line.text)
-					packageNodeId = node._id
-					-- table.insert(loaded_content, node._id)
-				end
-			end
+			-- for _, v in ipairs(tree.nodes.root_ids) do
+			-- node = tree:get_node(v)
+			-- if node._id == line.text then
+			-- node._id = line.text
+			node.resultLine = line
+			-- spinner.stop("dots_" .. line.text)
+			packageNodeId = node._id
+			-- table.insert(loaded_content, node._id)
+			-- end
+			-- end
 		else
 			node = createNode(line)
+			vim.notify("Creating new node: " .. line.text)
 			if line.type == LineType.Package then
-				node._id = line.text
-				packageNodeId = node._id
+				-- node._id = line.text
+				-- root_nodes[line.text] = node._id
 				tree:add_node(node)
+				packageNodeId = node._id
+
+				-- local a1 = Tree.Node({ resultLine = ResultLine.new(LineType.TestCase, "a1", TestStatus.Passed, "", "") })
+				-- local a1 = Tree.Node({ text = "a1" })
+				-- tree:add_node(a1, packageNodeId)
 				-- table.insert(loaded_content, node._id)
 			else
-				for _, v in ipairs(tree.nodes.root_ids) do
-					local parentNode = tree:get_node(v)
-					if parentNode.resultLine.text == packageNodeId then
-						-- node._id = line.text
-						tree:add_node(node, v)
-						-- table.insert(loaded_content, packageNodeId .. "_" .. node._id)
-					end
-				end
+				-- local parentNodeId = root_nodes[packageNodeId]
+
+				tree:add_node(node, packageNodeId)
+				-- for _, v in ipairs(tree.nodes.root_ids) do
+				-- 	local parentNode = tree:get_node(v)
+				-- 	if parentNode.resultLine.text == packageNodeId then
+				-- 		-- node._id = line.text
+				-- 		tree:add_node(node, v)
+				-- 		-- table.insert(loaded_content, packageNodeId .. "_" .. node._id)
+				-- 	end
+				-- end
 			end
 			-- vim.notify("Created node (" .. node.resultLine.text .. ") with message " .. node.resultLine.message)
 		end
 	end
 
-	-- if config.automaticallyExpandFailedTestFiles then
-	-- 	for _, node in ipairs(tree:get_nodes()) do
-	-- 		if node.resultLine.type == LineType.Package then
-	-- 			if node.resultLine.testStatus == TestStatus.Failed then
-	-- 				node:expand()
-	-- 			end
-	-- 		end
-	-- 	end
-	-- end
+	if config.automaticallyExpandFailedTestFiles then
+		for _, node in ipairs(tree:get_nodes()) do
+			if node.resultLine.type == LineType.Package then
+				if node.resultLine.testStatus == TestStatus.Failed then
+					node:expand()
+				end
+			end
+		end
+	end
 	--
 	tree:render()
 end
@@ -404,9 +415,16 @@ M.prepareRun = function(testFiles)
 	local pattern = "dots"
 	for i, testClass in ipairs(testFiles) do
 		local packageNode = createNode(ResultLine.new(LineType.Package, testClass.fileName, nil, testClass.displayName))
-		packageNode._id = testClass.fileName:removeSuffix(".java")
+		-- packageNode._id = testClass.fileName:removeSuffix(".java")
+		local packageNodeId = testClass.fileName:removeSuffix(".java")
+
+		-- root_nodes[testClass.fileName] = packageNode._id
+		-- table.insert(root_nodes, testClass.fileName, packageNode._id)
 		-- vim.notify("Creating package node: " .. packageNode._id)
 		tree:add_node(packageNode)
+		-- local a1 = Tree.Node({ resultLine = ResultLine.new(LineType.TestCase, "a1", TestStatus.Passed, "", "") })
+
+		-- tree:add_node(a1, packageNode._id)
 
 		-- vim.notify("Adding spinner for " .. testClass.fileName .. " at " .. i - 1)
 		-- require("spinner").config(pattern .. "_" .. testClass.fileName, {

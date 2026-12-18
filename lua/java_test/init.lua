@@ -31,6 +31,7 @@ M.load_results = function()
 end
 
 M.load_test_results = function(fullName_or_displayName)
+	vim.notify("Loading test results " .. fullName_or_displayName)
 	local fullPath = vim.fn.getcwd() .. "/" .. config.testResultPath
 	results = resultParser.parseTestResults(fullPath, fullName_or_displayName)
 	nui.setContent(results)
@@ -60,8 +61,13 @@ end
 
 M.test = function()
 	dummy.init()
+	dummy.prepare()
+	dummy.setContent()
 	dummy.show()
-	vim.defer_fn(dummy.trigger, 3000)
+	-- vim.defer_fn(function()
+	-- 	dummy.setContent()
+	-- end, 3000)
+	-- vim.defer_fn(dummy.trigger, 3000)
 end
 
 M.setContent = function() end
